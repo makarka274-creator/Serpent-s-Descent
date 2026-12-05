@@ -1,0 +1,1112 @@
+
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Serpent's Descent</title>
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;background:#080b0a;color:#d9dfcf;
+ font-family:monospace;overflow:hidden;
+ display:flex;justify-content:center;align-items:center;
+ height:100dvh;touch-action:none
+}
+#game{
+ position:relative;width:min(100vw,480px);
+ height:min(100dvh,640px);
+ background:#101713;overflow:hidden;
+ border:2px solid #29382e;
+}
+canvas{
+ width:100%;height:100%;display:block;
+ image-rendering:pixelated;
+}
+#hud{
+ position:absolute;top:10px;left:12px;right:12px;
+ display:flex;justify-content:space-between;
+ font-size:13px;text-shadow:2px 2px #000;
+ pointer-events:none;z-index:2;
+}
+#controls{
+ position:absolute;bottom:15px;left:12px;right:12px;
+ display:flex;justify-content:space-between;
+ align-items:end;z-index:3;pointer-events:none;
+}
+.pad{display:flex;gap:7px;align-items:end}
+.control{
+ pointer-events:auto;width:52px;height:52px;
+ border:2px solid #52634e;border-radius:8px;
+ background:#17251ddd;color:#d8e6c9;
+ font:bold 23px monospace;
+ display:grid;place-items:center;
+ user-select:none;-webkit-user-select:none;
+ touch-action:none;
+ box-shadow:0 4px #080d09;
+}
+.control:active{
+ background:#526b45;transform:translateY(3px);
+ box-shadow:none
+}
+#hook{border-color:#a6a65c}
+#jump{border-color:#b9a36b}
+#interact{
+ width:43px;height:43px;font-size:16px;
+ border-color:#9c83c5;color:#d7c3ff;
+}
+#overlay{
+ position:absolute;inset:0;display:flex;
+ align-items:center;justify-content:center;
+ background:#070b0ae8;z-index:5;text-align:center;
+}
+.panel{padding:25px;max-width:330px}
+.panel h1{font-size:27px;color:#c5d98b;letter-spacing:2px}
+.panel p{color:#aab8a0;line-height:1.6;font-size:13px}
+#start{
+ background:#344b32;color:#e5efce;
+ border:2px solid #839c5d;padding:13px 25px;
+ font:bold 15px monospace;margin-top:12px;
+}
+.hidden{display:none!important}
+
+/* Магазин */
+#shopPanel{
+ position:absolute;inset:0;z-index:4;
+ display:flex;align-items:center;justify-content:center;
+ background:#080b0de8;padding:12px;
+}
+#shopPanel.hidden{display:none!important}
+.shop-window{
+ width:100%;max-width:340px;padding:15px;
+ background:#18201d;border:2px solid #806c9c;
+ box-shadow:0 0 25px #73519b55;
+ max-height:90%;overflow-y:auto;
+}
+.shop-header{
+ display:flex;justify-content:space-between;
+ align-items:center;color:#c9a8ff;
+ font-size:12px;font-weight:bold;
+}
+#closeShop{
+ background:#382d42;color:white;
+ border:1px solid #9074a8;padding:5px 9px;
+ font-family:monospace;
+}
+.mage-description{
+ font-size:11px;color:#b6b9aa;
+ line-height:1.6;margin:13px 0;
+}
+.shop-gold{
+ color:#e7c56d;font-size:13px;margin-bottom:12px;
+}
+.shop-item{
+ display:flex;justify-content:space-between;
+ align-items:center;gap:8px;padding:10px 5px;
+ border-top:1px solid #344037;
+}
+.shop-item strong{
+ display:block;color:#d5d9c7;font-size:11px;
+}
+.shop-item small{
+ color:#929d8c;font-size:9px;display:block;
+ margin-top:4px;
+}
+.shop-item button{
+ background:#394b37;border:1px solid #82956a;
+ color:#e5e9d8;padding:8px;font:11px monospace;
+ white-space:nowrap;
+}
+.shop-item button:disabled{opacity:.35}
+.shop-note{
+ font-size:9px;color:#849080;margin-top:12px;
+ text-align:center;
+}
+</style>
+</head>
+<body>
+<div id="game">
+ <canvas id="canvas" width="240" height="320"></canvas>
+
+ <div id="hud">
+  <span>DEPTH: <b id="depth">0</b> m</span>
+  <span>GOLD: <b id="gold">0</b></span>
+ </div>
+
+ <div id="controls">
+  <div class="pad">
+   <button class="control" id="left">◀</button>
+   <button class="control" id="right">▶</button>
+  </div>
+  <div class="pad">
+   <button class="control" id="interact">E</button>
+   <button class="control" id="hook">↟</button>
+   <button class="control" id="jump">▲</button>
+  </div>
+ </div>
+
+ <div id="shopPanel" class="hidden">
+  <div class="shop-window">
+   <div class="shop-header">
+    <span>✦ THE HOLLOW MERCHANT ✦</span>
+    <button id="closeShop">X</button>
+   </div>
+   <div class="mage-description">
+    «Добро пожаловать, странник. У меня есть то, что тебе понадобится...»
+   </div>
+   <div class="shop-gold">ЗОЛОТО: <span id="shopGold">0</span></div>
+   <div id="shopItems"></div>
+   <div class="shop-note">Некоторые товары можно купить только один раз за забег.</div>
+  </div>
+ </div>
+
+ <div id="overlay">
+  <div class="panel">
+   <h1>SERPENT'S<br>DESCENT</h1>
+   <p>
+    Спустись в глубины древнего подземелья.<br>
+    Прыгай по платформам, избегай врагов и используй хвост-крюк.
+   </p>
+   <p>
+    ← → движение<br>
+    SPACE — прыжок<br>
+    SHIFT — хвост-крюк<br>
+    E — магазин
+   </p>
+   <button id="start">НАЧАТЬ ИГРУ</button>
+  </div>
+ </div>
+</div>
+
+<script>
+const canvas=document.getElementById("canvas");
+const ctx=canvas.getContext("2d");
+ctx.imageSmoothingEnabled=false;
+
+const W=240,H=320;
+const $=id=>document.getElementById(id);
+
+let keys={left:false,right:false};
+let player,platforms,enemies,coins,particles,merchants;
+let camera=0,depth=0,gold=0,gameOver=false;
+let shopOpen=false,nearbyMerchant=null;
+let lastTime=0,frame=0,nextY=0,hookCooldown=0;
+
+let upgrades={
+ shield:0,
+ magnet:false,
+ hookRange:130,
+ doubleJump:false
+};
+
+function rand(a,b){return Math.random()*(b-a)+a}
+function clamp(v,a,b){return Math.max(a,Math.min(b,v))}
+
+const serpent=[
+"....gggg....",
+"...ggGGgg...",
+"..ggGGGGgg..",
+".ggGGGGGGgg.",
+".ggGGGGGGGGg",
+"ggGGGGGGGGGg",
+"ggGGGGGGGGgg",
+".ggGGGGGGgg.",
+"..gggggggg..",
+"...gggggg...",
+"....gggg...."
+];
+
+const skeleton=[
+"...ssss...",
+"..sSSSSs..",
+".sSwwSSs.",
+".sSwwSSs.",
+"..sSSSSs..",
+"...sSs....",
+"..ssSss...",
+".ss...ss..",
+".s.....s.."
+];
+
+const eye=[
+"...pppp...",
+"..pPPPPp..",
+".pPPwwPPp.",
+"pPPwwwwPPp",
+"pPPwwwwPPp",
+".pPPwwPPp.",
+"..pPPPPp..",
+"...pppp..."
+];
+
+const skull=[
+"...rrrr...",
+"..rRRRRr..",
+".rRRRRRRr.",
+"rRRRwwRRRr",
+"rRRRwwRRRr",
+".rRRRRRRr.",
+"..rR..Rr..",
+"...r..r..."
+];
+
+const mageSprite=[
+"......pppp......",
+".....pPPPPp.....",
+"....pPPPPPPp....",
+"...ppPPPPPPpp...",
+"..pppPPPPPPppp..",
+".pppPPPPPPPPppp.",
+".ppp..eeee..ppp..",
+"..p...eeee...p...",
+"......eeee........",
+".....BBBBBB......",
+"....bBBBBBBb.....",
+"...bbBBBBBBbb....",
+"...bbBBBBBBbb....",
+"....bb....bb.....",
+"....bb....bb....."
+];
+
+function sprite(map,x,y,scale=1,palette={}){
+ for(let j=0;j<map.length;j++){
+  for(let i=0;i<map[j].length;i++){
+   const c=map[j][i];
+   if(c==="."||c===" ")continue;
+   ctx.fillStyle=palette[c]||c;
+   ctx.fillRect(
+    Math.floor(x+i*scale),
+    Math.floor(y+j*scale),
+    scale,scale
+   );
+  }
+ }
+}
+
+function newGame(){
+ player={
+  x:112,y:85,vx:0,vy:0,w:14,h:14,
+  grounded:false,hooked:false,
+  hookX:0,hookY:0,hookTimer:0,
+  airJumpUsed:false
+ };
+
+ platforms=[];
+ enemies=[];
+ coins=[];
+ particles=[];
+ merchants=[];
+
+ camera=0;depth=0;gold=0;
+ gameOver=false;shopOpen=false;
+ nearbyMerchant=null;hookCooldown=0;
+ frame=0;nextY=250;
+ keys.left=false;keys.right=false;
+
+ upgrades={
+  shield:0,
+  magnet:false,
+  hookRange:130,
+  doubleJump:false
+ };
+
+ platforms.push({x:65,y:135,w:110,type:"stone"});
+ platforms.push({x:25,y:250,w:70,type:"stone"});
+ platforms.push({x:145,y:365,w:65,type:"stone"});
+
+ for(let i=0;i<4;i++)generatePlatform();
+
+ $("shopPanel").classList.add("hidden");
+ $("overlay").classList.add("hidden");
+ updateHUD();
+}
+
+function generatePlatform(){
+ const y=nextY;
+ const w=rand(48,100);
+ const x=rand(8,W-w-8);
+
+ platforms.push({x,y,w,type:"stone"});
+
+ if(Math.random()<.48){
+  coins.push({
+   x:x+w/2,y:y-14,got:false,phase:rand(0,6)
+  });
+ }
+
+ if(Math.random()<.35){
+  enemies.push({
+   x:rand(15,210),y:y-rand(45,75),
+   type:Math.floor(rand(0,3)),
+   vx:rand(.5,1.1),timer:rand(30,100),
+   alive:true
+  });
+ }
+
+ if(Math.random()<.24){
+  merchants.push({
+   x:clamp(x+w/2-8,8,216),
+   y:y-18,phase:rand(0,6)
+  });
+ }
+
+ nextY+=rand(105,155);
+}
+
+function updateHUD(){
+ $("depth").textContent=Math.floor(depth/10);
+ $("gold").textContent=gold;
+}
+
+function jump(){
+ if(gameOver||shopOpen)return;
+
+ if(player.hooked){
+  player.hooked=false;
+  player.vy=-5;
+  return;
+ }
+
+ if(player.grounded){
+  player.vy=-8.5;
+  player.grounded=false;
+  player.airJumpUsed=false;
+ }else if(upgrades.doubleJump&&!player.airJumpUsed){
+  player.vy=-8;
+  player.airJumpUsed=true;
+ }
+}
+
+function hook(){
+ if(gameOver||shopOpen)return;
+
+ if(player.hooked){
+  player.hooked=false;
+  player.vy=-1;
+  return;
+ }
+
+ if(hookCooldown>0)return;
+
+ let target=null;
+ let best=upgrades.hookRange;
+
+ for(const p of platforms){
+  const center=player.x+player.w/2;
+  const horizontal=center>=p.x-3&&center<=p.x+p.w+3;
+  const distance=player.y-p.y;
+
+  if(horizontal&&distance>0&&distance<best){
+   best=distance;
+   target=p;
+  }
+ }
+
+ if(target){
+  player.hooked=true;
+  player.hookX=player.x+player.w/2;
+  player.hookY=target.y;
+  player.y=target.y+3;
+  player.vy=0;
+  player.hookTimer=0;
+ }
+}
+
+const shopGoods=[
+ {
+  id:"shield",
+  name:"Сердце камня",
+  description:"Одна дополнительная защита",
+  price:35
+ },
+ {
+  id:"magnet",
+  name:"Золотой магнит",
+  description:"Притягивает монеты поблизости",
+  price:25
+ },
+ {
+  id:"hook",
+  name:"Длинный хвост",
+  description:"Увеличивает дальность крюка",
+  price:30
+ },
+ {
+  id:"double",
+  name:"Перо пустоты",
+  description:"Позволяет прыгнуть второй раз",
+  price:40
+ }
+];
+
+function openShop(){
+ if(!nearbyMerchant||gameOver)return;
+
+ shopOpen=true;
+ $("shopPanel").classList.remove("hidden");
+ renderShop();
+}
+
+function closeShop(){
+ shopOpen=false;
+ $("shopPanel").classList.add("hidden");
+}
+
+function renderShop(){
+ $("shopGold").textContent=gold;
+
+ $("shopItems").innerHTML=shopGoods.map(item=>{
+  let bought=false;
+
+  if(item.id==="shield")bought=upgrades.shield>0;
+  if(item.id==="magnet")bought=upgrades.magnet;
+  if(item.id==="hook")bought=upgrades.hookRange>130;
+  if(item.id==="double")bought=upgrades.doubleJump;
+
+  return `
+   <div class="shop-item">
+    <div>
+     <strong>${item.name}</strong>
+     <small>${item.description}</small>
+    </div>
+    <button
+     ${bought||gold<item.price?"disabled":""}
+     onclick="buyItem('${item.id}',${item.price})">
+     ${bought?"КУПЛЕНО":item.price+" G"}
+    </button>
+   </div>
+  `;
+ }).join("");
+}
+
+function buyItem(id,price){
+ if(!shopOpen||gold<price)return;
+
+ if(id==="shield"&&upgrades.shield>0)return;
+ if(id==="magnet"&&upgrades.magnet)return;
+ if(id==="hook"&&upgrades.hookRange>130)return;
+ if(id==="double"&&upgrades.doubleJump)return;
+
+ gold-=price;
+
+ if(id==="shield")upgrades.shield=1;
+ if(id==="magnet")upgrades.magnet=true;
+ if(id==="hook")upgrades.hookRange=190;
+ if(id==="double")upgrades.doubleJump=true;
+
+ updateHUD();
+ renderShop();
+}
+
+function update(dt){
+ if(gameOver||shopOpen)return;
+
+ const step=dt/16.67;
+ frame++;
+
+ if(hookCooldown>0)hookCooldown-=step;
+
+ const p=player;
+
+ if(!p.hooked){
+  if(keys.left)p.vx-=.45*step;
+  if(keys.right)p.vx+=.45*step;
+
+  if(!keys.left&&!keys.right){
+   p.vx*=Math.pow(.78,step);
+  }
+
+  p.vx=clamp(p.vx,-3,3);
+  p.x+=p.vx*step;
+
+  p.vy+=.38*step;
+  p.vy=clamp(p.vy,-10,8);
+
+  const oldY=p.y;
+  p.y+=p.vy*step;
+  p.grounded=false;
+
+  if(p.vy>0){
+   for(const plat of platforms){
+    if(oldY+p.h<=plat.y+3&&
+       p.y+p.h>=plat.y&&
+       p.x+p.w>plat.x&&
+       p.x<plat.x+plat.w){
+
+     p.y=plat.y-p.h;
+     p.vy=0;
+     p.grounded=true;
+     p.airJumpUsed=false;
+    }
+   }
+  }
+ }else{
+  p.vx*=.8;
+  p.vy=0;
+  p.hookTimer+=step;
+  p.x=clamp(p.x,2,W-p.w-2);
+ }
+
+ p.x=clamp(p.x,0,W-p.w);
+
+ if(p.y-camera>175){
+  camera=p.y-175;
+ }
+
+ depth=Math.max(depth,p.y-85);
+
+ while(nextY<camera+H+180){
+  generatePlatform();
+ }
+
+ platforms=platforms.filter(o=>o.y>camera-100);
+ coins=coins.filter(o=>o.y>camera-100&&!o.got);
+ enemies=enemies.filter(o=>o.y>camera-100&&o.alive);
+ merchants=merchants.filter(m=>m.y>camera-100);
+
+ nearbyMerchant=null;
+
+ for(const m of merchants){
+  if(Math.abs(p.x+7-(m.x+8))<25&&
+     Math.abs(p.y+7-(m.y+9))<25){
+   nearbyMerchant=m;
+   break;
+  }
+ }
+
+ // Монеты
+ for(const c of coins){
+  c.phase+=.08*step;
+
+  if(upgrades.magnet&&!c.got){
+   const dx=p.x+7-c.x;
+   const dy=p.y+7-c.y;
+
+   if(Math.hypot(dx,dy)<70){
+    c.x+=dx*.045*step;
+    c.y+=dy*.045*step;
+   }
+  }
+
+  if(Math.abs(p.x+7-c.x)<12&&
+     Math.abs(p.y+7-c.y)<13){
+   c.got=true;
+   gold++;
+
+   for(let i=0;i<5;i++){
+    particles.push({
+     x:c.x,y:c.y,
+     vx:rand(-2,2),vy:rand(-3,0),
+     life:20,bullet:false
+    });
+   }
+  }
+ }
+
+ // Враги
+ for(const e of enemies){
+  e.timer-=step;
+
+  if(e.type===0){
+   e.x+=Math.sin(frame*.025)*.6*step;
+  }else if(e.type===1){
+   e.x+=Math.sin(frame*.035)*.8*step;
+  }else{
+   e.x+=e.vx*step;
+   if(e.x<8||e.x>215)e.vx*=-1;
+  }
+
+  if(e.timer<=0){
+   e.timer=e.type===0?115:e.type===1?150:95;
+
+   const dx=(p.x+7)-(e.x+8);
+   const dy=(p.y+7)-(e.y+8);
+   const length=Math.hypot(dx,dy)||1;
+
+   particles.push({
+    x:e.x+8,y:e.y+12,
+    vx:dx/length*(e.type===2?3.5:2.4),
+    vy:dy/length*(e.type===2?3.5:2.4),
+    life:100,bullet:true
+   });
+
+   if(e.type===1){
+    for(let i=-1;i<=1;i++){
+     particles.push({
+      x:e.x+8,y:e.y+12,
+      vx:i*1.6,vy:2.2,
+      life:100,bullet:true
+     });
+    }
+   }
+  }
+ }
+
+ // Снаряды и частицы
+ for(const b of particles){
+  b.x+=b.vx*step;
+  b.y+=b.vy*step;
+
+  if(b.bullet){
+   b.life-=step;
+
+   if(b.x<3||b.x>237)b.vx*=-1;
+
+   if(b.life>0&&
+      Math.abs(b.x-(p.x+7))<6&&
+      Math.abs(b.y-(p.y+7))<6){
+    die();
+   }
+
+   if(p.hooked&&
+      b.x>p.hookX-3&&b.x<p.hookX+3&&
+      b.y<p.y&&b.y>p.hookY){
+    p.hooked=false;
+    hookCooldown=120;
+   }
+  }else{
+   b.vy+=.12*step;
+   b.life-=step;
+  }
+ }
+
+ particles=particles.filter(b=>b.life>0);
+
+ if(p.y>camera+H+15)die();
+ if(p.y>nextY+100)die();
+
+ for(const e of enemies){
+  if(Math.abs(p.x+7-(e.x+8))<10&&
+     Math.abs(p.y+7-(e.y+8))<10){
+   die();
+  }
+ }
+
+ updateHUD();
+}
+
+function die(){
+ if(gameOver)return;
+
+ if(upgrades.shield>0){
+  upgrades.shield--;
+  player.vy=-7;
+  player.grounded=false;
+  player.hooked=false;
+  renderShop();
+  return;
+ }
+
+ gameOver=true;
+ shopOpen=false;
+ $("shopPanel").classList.add("hidden");
+ $("overlay").classList.remove("hidden");
+
+ $("overlay").innerHTML=`
+ <div class="panel">
+  <h1>YOU FELL</h1>
+  <p>
+   Глубина: ${Math.floor(depth/10)} м<br>
+   Собрано золота: ${gold}
+  </p>
+  <button id="start">ПОПРОБОВАТЬ СНОВА</button>
+ </div>`;
+
+ $("start").onclick=newGame;
+}
+
+// Фон подземелья
+function drawBackground(){
+ ctx.fillStyle="#101813";
+ ctx.fillRect(0,0,W,H);
+
+ for(let y=0;y<H;y+=16){
+  for(let x=0;x<W;x+=16){
+   let n=(Math.floor((y+camera)/16)*13+x*7)%7;
+
+   ctx.fillStyle=n===0?"#17221b":
+    n===1?"#19251d":"#131d17";
+   ctx.fillRect(x,y,16,16);
+
+   if(n===2){
+    ctx.fillStyle="#26352a";
+    ctx.fillRect(x+4,y+5,4,1);
+    ctx.fillRect(x+8,y+6,1,3);
+   }
+  }
+ }
+
+ // Стены
+ for(let y=0;y<H;y+=32){
+  ctx.fillStyle="#263329";
+  ctx.fillRect(0,y,5,32);
+  ctx.fillRect(235,y,5,32);
+
+  ctx.fillStyle="#344333";
+  ctx.fillRect(5,y+5,2,20);
+  ctx.fillRect(233,y+5,2,20);
+ }
+
+ // Факелы
+ for(let y=30;y<H;y+=112){
+  const fy=y+Math.sin(frame*.12)*1;
+
+  ctx.fillStyle="#57442b";
+  ctx.fillRect(13,fy+5,5,12);
+
+  ctx.fillStyle="#d18a32";
+  ctx.fillRect(14,fy,4,7);
+
+  ctx.fillStyle="#ffdb6c";
+  ctx.fillRect(15,fy+1,2,4);
+
+  ctx.fillStyle="#a65c25";
+  ctx.fillRect(222,fy+5,5,12);
+
+  ctx.fillStyle="#d18a32";
+  ctx.fillRect(223,fy,4,7);
+
+  ctx.fillStyle="#ffdb6c";
+  ctx.fillRect(224,fy+1,2,4);
+ }
+}
+
+function drawPlatform(p){
+ const x=Math.floor(p.x);
+ const y=Math.floor(p.y-camera);
+
+ ctx.fillStyle="#18251c";
+ ctx.fillRect(x,y,p.w,10);
+
+ ctx.fillStyle="#52604a";
+ ctx.fillRect(x,y,p.w,3);
+
+ ctx.fillStyle="#394737";
+ ctx.fillRect(x,y+3,p.w,3);
+
+ ctx.fillStyle="#29372c";
+ ctx.fillRect(x,y+6,p.w,4);
+
+ for(let i=4;i<p.w-5;i+=14){
+  ctx.fillStyle="#657052";
+  ctx.fillRect(x+i,y+1,5,1);
+
+  ctx.fillStyle="#202b23";
+  ctx.fillRect(x+i+6,y+5,3,1);
+ }
+
+ ctx.fillStyle="#71805a";
+ ctx.fillRect(x+3,y-2,5,2);
+}
+
+function drawPlayer(){
+ const p=player;
+ const x=Math.floor(p.x);
+ const y=Math.floor(p.y-camera);
+
+ ctx.fillStyle="#070b08";
+ ctx.fillRect(x+2,y+14,11,2);
+
+ // Хвост
+ ctx.strokeStyle="#719d42";
+ ctx.lineWidth=3;
+ ctx.beginPath();
+ ctx.moveTo(x+4,y+10);
+ ctx.lineTo(x-2,y+13+Math.sin(frame*.15)*2);
+ ctx.lineTo(x-5,y+11+Math.sin(frame*.15)*2);
+ ctx.stroke();
+
+ sprite(serpent,x,y,1,{
+  g:"#365b2d",
+  G:"#83b94c"
+ });
+
+ // Глаза
+ ctx.fillStyle="#e8e9ba";
+ ctx.fillRect(x+8,y+3,2,3);
+ ctx.fillRect(x+11,y+3,2,3);
+
+ ctx.fillStyle="#172218";
+ ctx.fillRect(x+9,y+4,1,2);
+ ctx.fillRect(x+12,y+4,1,2);
+
+ ctx.fillStyle="#b3d96b";
+ ctx.fillRect(x+4,y+1,3,1);
+
+ // Крюк
+ if(p.hooked){
+  ctx.strokeStyle="#b5d46d";
+  ctx.lineWidth=2;
+  ctx.beginPath();
+  ctx.moveTo(x+7,y+1);
+  ctx.lineTo(x+7,y-(p.y-p.hookY));
+  ctx.stroke();
+
+  ctx.fillStyle="#d8e89a";
+  ctx.fillRect(x+5,y-(p.y-p.hookY)-2,5,3);
+ }else{
+  ctx.strokeStyle="#8fb950";
+  ctx.lineWidth=2;
+  ctx.beginPath();
+  ctx.moveTo(x+7,y+2);
+  ctx.lineTo(x+7,y-8);
+  ctx.lineTo(x+10,y-12);
+  ctx.stroke();
+ }
+}
+
+function drawEnemy(e){
+ const x=Math.floor(e.x);
+ const y=Math.floor(e.y-camera);
+
+ if(e.type===0){
+  sprite(skeleton,x,y,1,{
+   s:"#777c69",S:"#b5b79b",w:"#252b24"
+  });
+
+  ctx.fillStyle="#8c8d70";
+  ctx.fillRect(x+11,y+8,7,2);
+
+  ctx.fillStyle="#4a3928";
+  ctx.fillRect(x+15,y+4,2,9);
+
+ }else if(e.type===1){
+  sprite(eye,x,y,1,{
+   p:"#444c76",P:"#8297bd",w:"#e5d7a1"
+  });
+
+  ctx.fillStyle="#e3e0bb";
+  ctx.fillRect(x+6,y+3,3,3);
+
+ }else{
+  sprite(skull,x,y,1,{
+   r:"#863b2c",R:"#d36b38",w:"#ffda78"
+  });
+
+  ctx.fillStyle="#e98b39";
+  ctx.fillRect(x+5,y+13,3,3);
+  ctx.fillRect(x+10,y+13,3,3);
+ }
+}
+
+// Маг-торговец
+function drawMage(m){
+ const x=Math.floor(m.x);
+ const y=Math.floor(m.y-camera+Math.sin(frame*.06+m.phase)*1);
+
+ ctx.fillStyle="#684b8c";
+ ctx.globalAlpha=.15;
+ ctx.fillRect(x-5,y-3,26,24);
+ ctx.globalAlpha=1;
+
+ sprite(mageSprite,x,y,1,{
+  p:"#302343",
+  P:"#7860a0",
+  e:"#b9eaff",
+  B:"#48516b",
+  b:"#293047"
+ });
+
+ // Посох
+ ctx.fillStyle="#765537";
+ ctx.fillRect(x+17,y+5,2,20);
+
+ ctx.fillStyle="#7de4a1";
+ ctx.fillRect(x+16,y+2,4,4);
+
+ ctx.fillStyle="#d4ffe2";
+ ctx.fillRect(x+17,y+3,2,2);
+
+ ctx.fillStyle="#c5a5ee";
+ ctx.font="9px monospace";
+ ctx.fillText("✦",x+5,y-5);
+}
+
+function drawCoin(c){
+ const x=Math.floor(c.x);
+ const y=Math.floor(c.y-camera+Math.sin(c.phase)*2);
+
+ ctx.fillStyle="#8a5a22";
+ ctx.fillRect(x-4,y-5,8,10);
+
+ ctx.fillStyle="#e8b746";
+ ctx.fillRect(x-3,y-5,6,9);
+
+ ctx.fillStyle="#fff0a1";
+ ctx.fillRect(x-1,y-3,2,5);
+
+ ctx.fillStyle="#9e702c";
+ ctx.fillRect(x+2,y+1,1,2);
+}
+
+function drawParticles(){
+ for(const b of particles){
+  const x=Math.floor(b.x);
+  const y=Math.floor(b.y-camera);
+
+  if(b.bullet){
+   ctx.fillStyle="#641f20";
+   ctx.fillRect(x-3,y-3,7,7);
+
+   ctx.fillStyle="#ef7441";
+   ctx.fillRect(x-2,y-2,4,4);
+
+   ctx.fillStyle="#ffd17a";
+   ctx.fillRect(x-1,y-1,2,2);
+  }else{
+   ctx.fillStyle="#d5b75e";
+   ctx.fillRect(x,y,2,2);
+  }
+ }
+}
+
+function drawLava(){
+ const y=H-13+Math.sin(frame*.08)*2;
+
+ ctx.fillStyle="#672a1d";
+ ctx.fillRect(5,y,230,18);
+
+ ctx.fillStyle="#b94a23";
+ ctx.fillRect(5,y+3,230,15);
+
+ for(let x=8;x<235;x+=12){
+  ctx.fillStyle=(Math.floor(x/12+frame/5)%2)
+   ?"#f18a35":"#ffbd50";
+
+  ctx.fillRect(
+   x,y+2+Math.sin(frame*.1+x)*2,6,3
+  );
+ }
+
+ ctx.fillStyle="#ffdf73";
+
+ for(let i=0;i<5;i++){
+  const x=(frame*1.5+i*53)%230+5;
+  ctx.fillRect(
+   x,y-3-Math.sin(frame*.1+i)*3,2,3
+  );
+ }
+}
+
+function draw(){
+ drawBackground();
+
+ for(const p of platforms)drawPlatform(p);
+ for(const c of coins)if(!c.got)drawCoin(c);
+ for(const e of enemies)drawEnemy(e);
+ for(const m of merchants)drawMage(m);
+
+ drawParticles();
+ drawPlayer();
+ drawLava();
+
+ // Подсказка торговца
+ if(nearbyMerchant&&!shopOpen){
+  ctx.fillStyle="#d3b6ff";
+  ctx.font="9px monospace";
+  ctx.fillText("E: SHOP",nearbyMerchant.x-3,
+   nearbyMerchant.y-camera-7);
+ }
+
+ // Подсказка крюка
+ if(!player.hooked&&hookCooldown<=0){
+  ctx.fillStyle="#a7b98a";
+  ctx.font="7px monospace";
+  ctx.fillText("SHIFT: HOOK",8,307);
+ }
+
+ const gradient=ctx.createRadialGradient(
+  120,150,60,120,150,190
+ );
+
+ gradient.addColorStop(0,"#00000000");
+ gradient.addColorStop(1,"#00000055");
+
+ ctx.fillStyle=gradient;
+ ctx.fillRect(0,0,W,H);
+}
+
+function loop(time){
+ const dt=Math.min(time-lastTime||16,35);
+ lastTime=time;
+
+ update(dt);
+ draw();
+
+ requestAnimationFrame(loop);
+}
+
+// Клавиатура
+window.addEventListener("keydown",e=>{
+ if(["ArrowLeft","ArrowRight","ArrowUp","Space"].includes(e.code)){
+  e.preventDefault();
+ }
+
+ if(e.code==="ArrowLeft"||e.code==="KeyA")keys.left=true;
+ if(e.code==="ArrowRight"||e.code==="KeyD")keys.right=true;
+
+ if((e.code==="Space"||e.code==="ArrowUp"||
+     e.code==="KeyW")&&!e.repeat){
+  jump();
+ }
+
+ if((e.code==="ShiftLeft"||e.code==="ShiftRight")&&!e.repeat){
+  hook();
+ }
+
+ if(e.code==="KeyE"&&!e.repeat){
+  openShop();
+ }
+
+ if(e.code==="Escape"&&shopOpen){
+  closeShop();
+ }
+});
+
+window.addEventListener("keyup",e=>{
+ if(e.code==="ArrowLeft"||e.code==="KeyA")keys.left=false;
+ if(e.code==="ArrowRight"||e.code==="KeyD")keys.right=false;
+});
+
+function bindHold(id,key){
+ const el=$(id);
+
+ el.addEventListener("pointerdown",e=>{
+  e.preventDefault();
+  keys[key]=true;
+ });
+
+ ["pointerup","pointercancel","pointerleave"].forEach(type=>{
+  el.addEventListener(type,()=>{
+   keys[key]=false;
+  });
+ });
+}
+
+bindHold("left","left");
+bindHold("right","right");
+
+$("jump").addEventListener("pointerdown",e=>{
+ e.preventDefault();
+ jump();
+});
+
+$("hook").addEventListener("pointerdown",e=>{
+ e.preventDefault();
+ hook();
+});
+
+$("interact").addEventListener("pointerdown",e=>{
+ e.preventDefault();
+ openShop();
+});
+
+$("closeShop").onclick=closeShop;
+$("start").onclick=newGame;
+
+newGame();
+$("overlay").classList.remove("hidden");
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
